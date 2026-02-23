@@ -1,1 +1,429 @@
-# timber-volume
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>立木材積計算ツール</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1a14;
+    --forest: #2d5a27;
+    --moss: #5a8a4a;
+    --bark: #8b6914;
+    --paper: #f5f0e8;
+    --light: #e8f0e2;
+    --accent: #c8a84b;
+    --muted: #7a7a6a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    background-image: 
+      radial-gradient(ellipse at 10% 20%, rgba(45,90,39,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 90% 80%, rgba(200,168,75,0.05) 0%, transparent 50%);
+  }
+
+  header {
+    background: var(--forest);
+    color: var(--paper);
+    padding: 2rem 2.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  header::before {
+    content: '🌲🌲🌲';
+    position: absolute;
+    right: 2rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 3rem;
+    opacity: 0.3;
+    letter-spacing: 0.5rem;
+  }
+  header h1 {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 1.8rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+  }
+  header p {
+    margin-top: 0.3rem;
+    opacity: 0.75;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem;
+  }
+
+  .card {
+    background: white;
+    border-radius: 12px;
+    padding: 1.8rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+    border: 1px solid rgba(0,0,0,0.06);
+  }
+
+  .card h2 {
+    font-family: 'Noto Serif JP', serif;
+    font-size: 1.05rem;
+    color: var(--forest);
+    margin-bottom: 1.2rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 2px solid var(--light);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1rem;
+  }
+
+  @media(max-width: 600px) {
+    .form-grid { grid-template-columns: 1fr; }
+    header h1 { font-size: 1.3rem; }
+  }
+
+  .field label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    margin-bottom: 0.4rem;
+    text-transform: uppercase;
+  }
+
+  .field select, .field input {
+    width: 100%;
+    padding: 0.7rem 1rem;
+    border: 2px solid #e0ddd5;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 1rem;
+    background: var(--paper);
+    transition: border-color 0.2s;
+    outline: none;
+  }
+  .field select:focus, .field input:focus {
+    border-color: var(--moss);
+    background: white;
+  }
+
+  .btn {
+    display: block;
+    width: 100%;
+    margin-top: 1.2rem;
+    padding: 0.9rem;
+    background: var(--forest);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.1em;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .btn:hover { background: var(--moss); }
+  .btn:active { transform: scale(0.98); }
+
+  .result-box {
+    display: none;
+    background: linear-gradient(135deg, var(--forest), var(--moss));
+    color: white;
+    border-radius: 12px;
+    padding: 1.5rem 2rem;
+    text-align: center;
+    margin-bottom: 1.5rem;
+  }
+  .result-box.show { display: block; animation: fadeIn 0.4s ease; }
+  .result-label { font-size: 0.85rem; opacity: 0.8; letter-spacing: 0.1em; }
+  .result-value { font-size: 3rem; font-weight: 900; font-family: 'Noto Serif JP', serif; margin: 0.3rem 0; }
+  .result-unit { font-size: 1rem; opacity: 0.8; }
+  .result-sub { font-size: 0.85rem; opacity: 0.7; margin-top: 0.5rem; }
+
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+  @media(max-width: 600px) { .charts-grid { grid-template-columns: 1fr; } }
+
+  .chart-wrap { position: relative; height: 240px; }
+
+  .log-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  .log-table th {
+    background: var(--light);
+    color: var(--forest);
+    font-weight: 700;
+    padding: 0.6rem 0.8rem;
+    text-align: left;
+    font-size: 0.78rem;
+    letter-spacing: 0.05em;
+  }
+  .log-table td {
+    padding: 0.55rem 0.8rem;
+    border-bottom: 1px solid #eee;
+  }
+  .log-table tr:last-child td { border-bottom: none; }
+  .log-table tr:hover td { background: var(--light); }
+
+  .badge {
+    display: inline-block;
+    background: var(--forest);
+    color: white;
+    border-radius: 4px;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .empty-state {
+    text-align: center;
+    color: var(--muted);
+    padding: 2rem;
+    font-size: 0.9rem;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+  .hint { font-size: 0.78rem; color: var(--muted); margin-top: 0.3rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>立木材積計算ツール</h1>
+  <p>樹種別材積表（胸高直径・樹高から材積を算出）</p>
+</header>
+
+<div class="container">
+
+  <!-- 入力フォーム -->
+  <div class="card">
+    <h2>📐 計測値入力</h2>
+    <div class="form-grid">
+      <div class="field">
+        <label>樹種</label>
+        <select id="species">
+          <option value="sugi">スギ</option>
+          <option value="hinoki">ヒノキ</option>
+          <option value="matsu">アカマツ</option>
+          <option value="karamatsu">カラマツ</option>
+          <option value="todo">トドマツ</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>胸高直径 (cm)</label>
+        <input type="number" id="dbh" min="5" max="100" step="1" value="20" placeholder="例：20">
+        <p class="hint">地上130cmの幹径</p>
+      </div>
+      <div class="field">
+        <label>樹高 (m)</label>
+        <input type="number" id="height" min="2" max="60" step="0.5" value="15" placeholder="例：15">
+      </div>
+    </div>
+    <button class="btn" onclick="calculate()">材積を計算する</button>
+  </div>
+
+  <!-- 計算結果 -->
+  <div class="result-box" id="resultBox">
+    <div class="result-label">算出材積</div>
+    <div class="result-value" id="resultValue">—</div>
+    <div class="result-unit">m³（立方メートル）</div>
+    <div class="result-sub" id="resultSub"></div>
+  </div>
+
+  <!-- グラフエリア -->
+  <div class="charts-grid">
+    <div class="card">
+      <h2>📊 直径別材積（樹高固定）</h2>
+      <div class="chart-wrap"><canvas id="chartDBH"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>📈 樹高別材積（直径固定）</h2>
+      <div class="chart-wrap"><canvas id="chartH"></canvas></div>
+    </div>
+  </div>
+
+  <!-- 計算履歴 -->
+  <div class="card">
+    <h2>📋 計算履歴</h2>
+    <div id="logArea">
+      <div class="empty-state">計算結果がここに蓄積されます</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// 材積計算：形数法（形数は樹種別標準値を使用）
+// V = π/4 × (D/100)² × H × f
+// 形数 f は樹種・DBH・Hに応じた近似値
+const SPECIES_DATA = {
+  sugi:     { name: 'スギ',     color: '#2d5a27', f0: 0.46, fa: 0.0008 },
+  hinoki:   { name: 'ヒノキ',   color: '#5a8a4a', f0: 0.44, fa: 0.0007 },
+  matsu:    { name: 'アカマツ', color: '#c8a84b', f0: 0.42, fa: 0.0006 },
+  karamatsu:{ name: 'カラマツ', color: '#8b6914', f0: 0.45, fa: 0.0007 },
+  todo:     { name: 'トドマツ', color: '#4a7a8a', f0: 0.43, fa: 0.0006 },
+};
+
+function formFactor(sp, dbh, h) {
+  const d = SPECIES_DATA[sp];
+  // 形数：DBH大きいほど・樹高高いほど若干大きく（簡易モデル）
+  return d.f0 + d.fa * dbh * 0.5 + 0.001 * h;
+}
+
+function volume(sp, dbh, h) {
+  const f = formFactor(sp, dbh, h);
+  const r = dbh / 200; // 半径(m)
+  return Math.PI * r * r * h * f;
+}
+
+let logData = [];
+let chartDBH = null, chartH = null;
+
+function calculate() {
+  const sp = document.getElementById('species').value;
+  const dbh = parseFloat(document.getElementById('dbh').value);
+  const h = parseFloat(document.getElementById('height').value);
+
+  if (isNaN(dbh) || isNaN(h) || dbh <= 0 || h <= 0) {
+    alert('正しい値を入力してください');
+    return;
+  }
+
+  const v = volume(sp, dbh, h);
+  const spData = SPECIES_DATA[sp];
+
+  // 結果表示
+  const box = document.getElementById('resultBox');
+  document.getElementById('resultValue').textContent = v.toFixed(4);
+  document.getElementById('resultSub').textContent =
+    `${spData.name} / 胸高直径 ${dbh}cm / 樹高 ${h}m / 形数 ${formFactor(sp, dbh, h).toFixed(3)}`;
+  box.classList.add('show');
+
+  // 履歴に追加
+  logData.unshift({ sp, spName: spData.name, dbh, h, v, time: new Date().toLocaleTimeString('ja-JP') });
+  renderLog();
+
+  // グラフ更新
+  renderCharts(sp, dbh, h);
+}
+
+function renderLog() {
+  const area = document.getElementById('logArea');
+  if (logData.length === 0) {
+    area.innerHTML = '<div class="empty-state">計算結果がここに蓄積されます</div>';
+    return;
+  }
+  area.innerHTML = `
+    <table class="log-table">
+      <thead><tr>
+        <th>時刻</th><th>樹種</th><th>直径(cm)</th><th>樹高(m)</th><th>材積(m³)</th>
+      </tr></thead>
+      <tbody>
+        ${logData.map((r, i) => `
+          <tr>
+            <td>${r.time}</td>
+            <td><span class="badge">${r.spName}</span></td>
+            <td>${r.dbh}</td>
+            <td>${r.h}</td>
+            <td><strong>${r.v.toFixed(4)}</strong></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>`;
+}
+
+function renderCharts(sp, dbh, h) {
+  const spData = SPECIES_DATA[sp];
+
+  // 直径別（樹高固定）
+  const dbhRange = [5,10,15,20,25,30,35,40,45,50];
+  const vByDBH = dbhRange.map(d => volume(sp, d, h));
+
+  if (chartDBH) chartDBH.destroy();
+  chartDBH = new Chart(document.getElementById('chartDBH'), {
+    type: 'bar',
+    data: {
+      labels: dbhRange.map(d => d + 'cm'),
+      datasets: [{
+        label: `材積 (樹高${h}m固定)`,
+        data: vByDBH,
+        backgroundColor: dbhRange.map(d =>
+          d === dbh ? spData.color : spData.color + '55'),
+        borderColor: spData.color,
+        borderWidth: 1,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { title: { display: true, text: 'm³', font: { size: 11 } }, beginAtZero: true },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+
+  // 樹高別（直径固定）
+  const hRange = [5,8,10,12,15,18,20,22,25,30];
+  const vByH = hRange.map(hi => volume(sp, dbh, hi));
+
+  if (chartH) chartH.destroy();
+  chartH = new Chart(document.getElementById('chartH'), {
+    type: 'line',
+    data: {
+      labels: hRange.map(hi => hi + 'm'),
+      datasets: [{
+        label: `材積 (直径${dbh}cm固定)`,
+        data: vByH,
+        borderColor: spData.color,
+        backgroundColor: spData.color + '22',
+        fill: true,
+        tension: 0.4,
+        pointBackgroundColor: hRange.map(hi =>
+          hi === h ? spData.color : 'white'),
+        pointBorderColor: spData.color,
+        pointRadius: hRange.map(hi => hi === h ? 7 : 4),
+        pointBorderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { title: { display: true, text: 'm³', font: { size: 11 } }, beginAtZero: true },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+// 初期表示
+calculate();
+</script>
+</body>
+</html>
